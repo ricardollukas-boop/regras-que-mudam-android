@@ -32,11 +32,12 @@ jobs:
           path: app/build/outputs/bundle/release/*.aab
       - name: Keep the bundle on the "builds" branch
         run: |
-          mkdir -p /tmp/out && cp app/build/outputs/bundle/release/app-release.aab /tmp/out/regras-que-mudam-${{ github.run_number }}-unsigned.aab
+          N=${{ github.run_number }}
+          cd "$RUNNER_TEMP"
+          rm -rf out && mkdir out && cd out
+          git init -q -b builds
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git fetch origin builds || true
-          if git show-ref --quiet refs/remotes/origin/builds; then git checkout -B builds origin/builds; else git checkout --orphan builds && git rm -rf . -q; fi
-          rm -f *.aab
-          cp /tmp/out/*.aab .
-          git add -A && git commit -m "Build ${{ github.run_number }}" && git push origin builds
+          cp "$GITHUB_WORKSPACE/app/build/outputs/bundle/release/app-release.aab" "regras-que-mudam-$N-unsigned.aab"
+          git add . && git commit -qm "Build $N"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" builds
