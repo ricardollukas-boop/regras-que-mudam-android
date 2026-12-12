@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#03060d">
+<title>Regras que Mudam</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2303060d'/%3E%3Ccircle cx='16' cy='16' r='7' fill='none' stroke='%236ff2d6' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="hud">
+    <div class="stat">
+      <span class="label">PONTOS</span>
+      <span id="score">0</span>
+      <span id="goal" class="goal">FASE 1/5 · 0/5 ORBES</span>
+    </div>
+
+    <div class="rulebox">
+      <span id="ruleName">COLETE</span>
+      <div class="bar"><i id="ruleBar"></i></div>
+      <span id="ruleHint" class="hint">Pegue os orbes. Desvie dos losangos.</span>
+    </div>
+
+    <div class="right-col">
+      <div class="stat right">
+        <span class="label">VIDAS</span>
+        <span id="hearts">♥ ♥ ♥</span>
+      </div>
+
+      <div id="utils">
+        <button id="soundBtn" type="button" aria-label="Desligar som">
+          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" focusable="false">
+            <path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/>
+            <path class="wave" d="M16 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            <path class="wave" d="M18.6 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <button id="pauseBtn" type="button" aria-label="Pausar">❚❚</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="banner"></div>
+
+  <div id="overlay">
+    <div id="home">
+      <p class="eyebrow">UM JOGO QUE MUDA DE REGRA</p>
+      <h1 id="oTitle">REGRAS<br>QUE MUDAM</h1>
+      <p class="sub" id="oSub">Cinco fases, cada uma com uma meta. A regra troca a cada 18 segundos. Adapte-se ou perca.</p>
+      <p class="demo-rule" id="demoRule">AGORA NO JOGO: COLETE</p>
+      <div class="stats" id="oStats" hidden></div>
+      <ul class="keys" id="oKeys">
+        <li><b>Arraste</b> o dedo ou o mouse para mover</li>
+        <li><b>Setas</b> ou <b>WASD</b> também funcionam</li>
+        <li>Pegue orbes. Evite os losangos vermelhos.</li>
+      </ul>
+      <div class="actions">
+        <button id="adContBtn" type="button" hidden>▶ CONTINUAR (VÍDEO)</button>
+        <button id="startBtn" type="button">JOGAR</button>
+        <button id="optsBtn" class="ghost" type="button">CONTROLES</button>
+        <button id="howtoBtn" class="ghost" type="button">COMO JOGAR</button>
+        <button id="menuBtn" class="ghost" type="button" hidden>INÍCIO</button>
+        <button id="noAdsBtn" class="ghost" type="button" hidden>SEM ANÚNCIOS</button>
+      </div>
+    </div>
+
+    <div id="settings" hidden>
+      <h2>CONTROLES</h2>
+      <div class="opt">
+        <span>TOQUE</span>
+        <div class="seg" data-opt="control">
+          <button type="button" data-value="stick" aria-pressed="true">Joystick</button>
+          <button type="button" data-value="follow" aria-pressed="false">Seguir o dedo</button>
+        </div>
+      </div>
+      <div class="opt">
+        <span>SENSIBILIDADE</span>
+        <div class="seg" data-opt="sens">
+          <button type="button" data-value="baixa" aria-pressed="false">Baixa</button>
+          <button type="button" data-value="media" aria-pressed="true">Média</button>
+          <button type="button" data-value="alta" aria-pressed="false">Alta</button>
+        </div>
+      </div>
+      <div class="opt">
+        <span>SOM</span>
+        <div class="seg" data-opt="som">
+          <button type="button" data-value="on" aria-pressed="true">Ligado</button>
+          <button type="button" data-value="off" aria-pressed="false">Desligado</button>
+        </div>
+      </div>
+      <p class="tip">No teclado: setas ou WASD para mover, P para pausar, M para o som.</p>
+      <button id="backBtn" class="ghost" type="button">VOLTAR</button>
+    </div>
+
+    <div id="howto" hidden>
+      <h2>COMO JOGAR</h2>
+      <p class="tip">A regra troca a cada 18 segundos. A cor da tela mostra a regra atual. Cada fase dura no mínimo 19 segundos.</p>
+      <ul class="phases" id="phaseList"></ul>
+      <ul class="rules">
+        <li><b style="color:#6ff2d6">COLETE</b><span>Pegue os orbes. Desvie dos losangos vermelhos.</span></li>
+        <li><b style="color:#ff8ad8">INVERSO</b><span>O dedo, as setas e o mouse movem a nave ao contrário.</span></li>
+        <li><b style="color:#a99bff">ESCURO</b><span>A arena fica escura. Só a área perto da nave tem luz.</span></li>
+        <li><b style="color:#ffcf70">GRAVIDADE</b><span>Sem atrito: a nave desliza e não para sozinha. A borda fica âmbar.</span></li>
+        <li><b style="color:#ff8f6b">RÁPIDO</b><span>Tudo acelera, mas cada orbe vale 2 pontos.</span></li>
+        <li><b style="color:#9dff8a">NÃO PARE</b><span>Ficar parado por 1,5 segundo custa uma vida.</span></li>
+      </ul>
+      <p class="tip">Pegar um orbe dá 1 ponto. Levar um toque de losango custa 1 vida. Você começa cada fase com 3 vidas.</p>
+      <button id="howtoBack" class="ghost" type="button">VOLTAR</button>
+    </div>
+  </div>
+  <script src="i18n.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

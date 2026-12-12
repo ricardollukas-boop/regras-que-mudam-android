@@ -1,0 +1,28 @@
+plugins { id 'com.android.application' }
+android {
+    namespace "com.sidekinlabs.regrasquemudam"
+    compileSdk 36
+    defaultConfig {
+        applicationId "com.sidekinlabs.regrasquemudam"
+        minSdk 24
+        targetSdk 36
+        // the build number from GitHub Actions; each new upload gets a higher one
+        versionCode((System.getenv("VERSION_CODE") ?: "1").toInteger())
+        versionName "1.0." + (System.getenv("VERSION_CODE") ?: "1")
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            debuggable false
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+dependencies {
+    implementation 'com.google.android.gms:play-services-ads:24.4.0'
+    implementation 'com.google.android.ump:user-messaging-platform:3.2.0'
+    implementation 'com.android.billingclient:billing:8.0.0'
+}
