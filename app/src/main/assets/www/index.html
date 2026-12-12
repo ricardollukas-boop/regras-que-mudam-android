@@ -44,6 +44,8 @@
   </div>
 
   <div id="banner"></div>
+  <div id="nextRule" hidden></div>
+  <div id="coach" hidden></div>
 
   <div id="overlay">
     <div id="home">
@@ -59,7 +61,11 @@
       </ul>
       <div class="actions">
         <button id="adContBtn" type="button" hidden>▶ CONTINUAR (VÍDEO)</button>
+        <button id="adDblBtn" type="button" hidden>▶ DOBRAR PONTOS (VÍDEO)</button>
         <button id="startBtn" type="button">JOGAR</button>
+        <button id="endlessBtn" class="ghost" type="button">MODO INFINITO</button>
+        <button id="dailyBtn" class="ghost" type="button">DESAFIO DO DIA</button>
+        <button id="shipsBtn" class="ghost" type="button">NAVES</button>
         <button id="optsBtn" class="ghost" type="button">CONTROLES</button>
         <button id="howtoBtn" class="ghost" type="button">COMO JOGAR</button>
         <button id="menuBtn" class="ghost" type="button" hidden>INÍCIO</button>
@@ -85,6 +91,13 @@
         </div>
       </div>
       <div class="opt">
+        <span>VIBRAÇÃO</span>
+        <div class="seg" data-opt="vib">
+          <button type="button" data-value="on" aria-pressed="true">Ligada</button>
+          <button type="button" data-value="off" aria-pressed="false">Desligada</button>
+        </div>
+      </div>
+      <div class="opt">
         <span>SOM</span>
         <div class="seg" data-opt="som">
           <button type="button" data-value="on" aria-pressed="true">Ligado</button>
@@ -93,6 +106,16 @@
       </div>
       <p class="tip">No teclado: setas ou WASD para mover, P para pausar, M para o som.</p>
       <button id="backBtn" class="ghost" type="button">VOLTAR</button>
+    </div>
+
+    <div id="ships" hidden>
+      <h2>NAVES</h2>
+      <p class="tip" id="shipsTip">Seus pontos de todas as partidas liberam naves e rastros.</p>
+      <h3 class="shelf">NAVE</h3>
+      <div class="grid" id="shipGrid"></div>
+      <h3 class="shelf">RASTRO</h3>
+      <div class="grid" id="trailGrid"></div>
+      <button id="shipsBack" class="ghost" type="button">VOLTAR</button>
     </div>
 
     <div id="howto" hidden>
@@ -107,6 +130,7 @@
         <li><b style="color:#ff8f6b">RÁPIDO</b><span>Tudo acelera, mas cada orbe vale 2 pontos.</span></li>
         <li><b style="color:#9dff8a">NÃO PARE</b><span>Ficar parado por 1,5 segundo custa uma vida.</span></li>
       </ul>
+      <p class="tip">Dois segundos antes de a regra trocar, a próxima aparece no topo da tela.</p>
       <p class="tip">Pegar um orbe dá 1 ponto. Levar um toque de losango custa 1 vida. Você começa cada fase com 3 vidas.</p>
       <button id="howtoBack" class="ghost" type="button">VOLTAR</button>
     </div>

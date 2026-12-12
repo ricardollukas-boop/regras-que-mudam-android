@@ -27,10 +27,35 @@
   const oStats = document.getElementById('oStats');
   const oKeys = document.getElementById('oKeys');
   const startBtn = document.getElementById('startBtn');
+  const nextRuleEl = document.getElementById('nextRule');
+  const coachEl = document.getElementById('coach');
+  const endlessBtn = document.getElementById('endlessBtn');
+  const dailyBtn = document.getElementById('dailyBtn');
+  const shipsBtn = document.getElementById('shipsBtn');
+  const shipsEl = document.getElementById('ships');
 
   // ---------------------------------------------------------------- helpers
   const TAU = Math.PI * 2;
-  const rand = (a, b) => a + Math.random() * (b - a);
+  // rng is Math.random, or a seeded generator in the daily challenge (same run for everyone that day)
+  let rng = Math.random;
+  const rand = (a, b) => a + rng() * (b - a);
+  function seeded(seed) {
+    let t = seed >>> 0;
+    return function () {
+      t += 0x6D2B79F5;
+      let r = Math.imul(t ^ (t >>> 15), 1 | t);
+      r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+      return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function todayKey() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function fmtTime(sec) {
+    const s = Math.floor(sec);
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const d2 = (ax, ay, bx, by) => (ax - bx) * (ax - bx) + (ay - by) * (ay - by);
 
@@ -44,7 +69,7 @@
     alta: { range: 38, speed: 1.12 }
   };
 
-  const config = { control: 'stick', sens: 'media' };
+  const config = { control: 'stick', sens: 'media', vib: true, ship: 'ring', trail: 'rule' };
 
   try {
     const raw = localStorage.getItem('regras.config');
@@ -178,7 +203,14 @@
     pool: [0],
     pendingClear: false,
     clearIn: 0,
-    lastGoal: ''
+    lastGoal: '',
+    run: 'campaign',     // campaign | endless | daily
+    ruleDur: RULE_TIME,
+    warned: false,
+    next: -1,
+    tut: 0,
+    tutT: 0,
+    tutMove: 0
   };
 
   try {
@@ -238,12 +270,12 @@
   function spawnEnemy() {
     let x, y, tries = 0;
     do {
-      if (Math.random() < 0.5) {
-        x = Math.random() < 0.5 ? -30 : W + 30;
+      if (rng() < 0.5) {
+        x = rng() < 0.5 ? -30 : W + 30;
         y = rand(60, H - 20);
       } else {
         x = rand(20, W - 20);
-        y = Math.random() < 0.5 ? -30 : H + 30;
+        y = rng() < 0.5 ? -30 : H + 30;
       }
       tries++;
     } while (tries < 30 && d2(x, y, player.x, player.y) < 320 * 320);
@@ -285,9 +317,19 @@
     updateHUD();
   }
 
+  // the open modes speed the rule changes up as you survive
+  function ruleTime() {
+    if (state.run === 'campaign' || state.mode === 'title') return RULE_TIME;
+    return Math.max(8, RULE_TIME - state.rulesSurvived * 0.8);
+  }
+
   function applyRule(index, announce) {
     state.rule = index;
-    state.ruleLeft = RULE_TIME;
+    state.ruleDur = ruleTime();
+    state.ruleLeft = state.ruleDur;
+    state.warned = false;
+    state.next = -1;
+    nextRuleEl.hidden = true;
     state.still = 0;
 
     const r = RULES[index];
@@ -297,6 +339,7 @@
     ruleBarEl.style.width = '100%';
 
     if (announce) {
+      bannerEl.classList.remove('msg');
       bannerEl.textContent = r.name;
       bannerEl.classList.add('show');
       clearTimeout(bannerEl.timer);
@@ -305,18 +348,53 @@
     }
   }
 
-  function nextRule() {
+  function pickNext() {
     const pool = state.pool.length ? state.pool : RULES.map((r, i) => i);
     let n = pool[Math.floor(rand(0, pool.length))];
     if (n === state.rule && pool.length > 1) {
       n = pool[(pool.indexOf(n) + 1) % pool.length];
     }
+    return n;
+  }
+
+  function nextRule() {
+    const n = state.next >= 0 ? state.next : pickNext();
     state.rulesSurvived++;
+    if (state.run !== 'campaign' && state.rulesSurvived % 4 === 0 && state.hearts < 3) {
+      state.hearts++;
+      updateHUD();
+    }
     applyRule(n, true);
+    vibe(25);
+  }
+
+  // two seconds before the change, show what comes next
+  function warnNext() {
+    state.warned = true;
+    state.next = pickNext();
+    const r = RULES[state.next];
+    nextRuleEl.textContent = T('PRÓXIMA: ') + r.name;
+    nextRuleEl.style.setProperty('--next', r.color);
+    nextRuleEl.hidden = false;
+    tone(880, 880, 0.08, 'square', 0.025);
+    vibe(15);
+  }
+
+  function vibe(pattern) {
+    if (!config.vib) return;
+    try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (err) { /* ignore */ }
   }
 
   // ---------------------------------------------------------------- phases
+  const OPEN_PHASE = { name: '', goal: 'open', target: 0, enemies: 2, rules: RULES.map((r) => r.id) };
+  function curPhase() {
+    return state.run === 'campaign' ? PHASES[state.phase] : OPEN_PHASE;
+  }
+
   function goalText() {
+    if (state.run !== 'campaign') {
+      return (state.run === 'daily' ? T('DESAFIO DO DIA') : T('INFINITO')) + ' · ' + fmtTime(state.elapsed);
+    }
     if (state.pendingClear) return T('META CUMPRIDA · AGUARDE');
     const ph = PHASES[state.phase];
     const value = ph.goal === 'time' ? Math.floor(state.phaseT) : state.progress;
@@ -372,6 +450,8 @@
     updateGoal(true);
     updateHUD();
 
+    bannerEl.classList.remove('msg');
+
     bannerEl.textContent = T('FASE ') + (index + 1);
     bannerEl.classList.add('show');
     clearTimeout(bannerEl.timer);
@@ -384,6 +464,8 @@
     state.mode = 'phaseclear';
     state.clearIn = 1.8;
 
+    bannerEl.classList.remove('msg');
+
     bannerEl.textContent = T('FASE CONCLUÍDA');
     bannerEl.classList.add('show');
     clearTimeout(bannerEl.timer);
@@ -395,26 +477,8 @@
 
   function winGame() {
     state.mode = 'win';
-    if (state.score > state.best) {
-      state.best = state.score;
-      try { localStorage.setItem('regras.best', String(state.best)); } catch (err) { /* ignore */ }
-    }
-
-    oTitle.innerHTML = T('VITÓRIA');
-    oSub.textContent = T('Você completou as cinco fases.');
-    oStats.hidden = false;
-    oStats.innerHTML =
-      '<div>' + T('PONTOS') + '<b>' + state.score + '</b></div>' +
-      '<div>' + T('RECORDE') + '<b>' + state.best + '</b></div>' +
-      '<div>' + T('FASES') + '<b>5/5</b></div>';
-    oKeys.hidden = true;
-    startBtn.textContent = T('JOGAR DE NOVO');
-    menuBtn.hidden = false;
-    showHome();
-    adContBtn.hidden = true;
-    overlay.classList.remove('hidden');
-    countRun();
-    sfx.win();
+    store('regras.won', 1);
+    finishRun(true);
   }
 
   function updateHUD() {
@@ -526,17 +590,27 @@
     }
   }
 
-  function startGame() {
+  function beginRun(kind) {
     ensureAudio();
     usedContinue = false;
+    doubled = false;
     adContBtn.hidden = true;
+    adDblBtn.hidden = true;
+    nextRuleEl.hidden = true;
     document.body.classList.remove('intro');
     menuBtn.hidden = true;
+    state.run = kind;
+    rng = kind === 'daily' ? seeded(Number(todayKey().replace(/-/g, ''))) : Math.random;
     showHome();
     resetWorld();
+  }
+
+  function startGame() {
+    beginRun('campaign');
     startPhase(0);
     overlay.classList.add('hidden');
     updateHUD();
+    if (!stored('regras.tutDone')) startTutorial();
 
     // ?rule=gravidade starts on a chosen rule (useful to test one rule)
     const wanted = new URLSearchParams(location.search).get('rule');
@@ -547,28 +621,85 @@
     }
   }
 
-  function endGame() {
-    state.mode = 'over';
-    if (state.score > state.best) {
-      state.best = state.score;
-      try { localStorage.setItem('regras.best', String(state.best)); } catch (err) { /* ignore */ }
-    }
+  // endless mode and daily challenge: no stages, every rule, the changes get faster
+  function startOpen(kind) {
+    beginRun(kind);
+    state.pool = RULES.map((r, i) => i);
+    state.mode = 'playing';
+    state.lastGoal = '';
+    enemies = [];
+    spawnEnemy();
+    spawnEnemy();
+    overlay.classList.add('hidden');
+    applyRule(state.pool[Math.floor(rand(0, state.pool.length))], false);
+    updateGoal(true);
+    updateHUD();
+    bannerEl.classList.remove('msg');
+    bannerEl.textContent = kind === 'daily' ? T('DESAFIO DO DIA') : T('MODO INFINITO');
+    bannerEl.classList.add('show');
+    clearTimeout(bannerEl.timer);
+    bannerEl.timer = setTimeout(() => bannerEl.classList.remove('show'), 1500);
+    sfx.rule();
+  }
 
-    oTitle.innerHTML = T('FIM');
-    oSub.textContent = T('Você parou na fase ') + (state.phase + 1) + T(' de 5.');
+  function restartSame() {
+    if (state.run === 'campaign') startGame();
+    else startOpen(state.run);
+  }
+
+  function bestKey() {
+    if (state.run === 'endless') return 'regras.bestEndless';
+    if (state.run === 'daily') return 'regras.daily.' + todayKey();
+    return 'regras.best';
+  }
+
+  // result screen for every mode; called again after the "double points" video
+  function showResult(won) {
+    const best = stored(bestKey());
+    if (won) {
+      oTitle.innerHTML = T('VITÓRIA');
+      oSub.textContent = T('Você completou as cinco fases.') + ' ' + T('O Modo Infinito está liberado.');
+    } else {
+      oTitle.innerHTML = T('FIM');
+      if (state.run === 'campaign') oSub.textContent = T('Você parou na fase ') + (state.phase + 1) + T(' de 5.');
+      else if (state.run === 'daily') oSub.textContent = T('Desafio do dia: você sobreviveu ') + fmtTime(state.elapsed) + '.';
+      else oSub.textContent = T('Você sobreviveu ') + fmtTime(state.elapsed) + '.';
+    }
+    const third = state.run === 'campaign'
+      ? '<div>' + T(won ? 'FASES' : 'FASE') + '<b>' + (won ? 5 : state.phase + 1) + '/5</b></div>'
+      : '<div>' + T('TEMPO') + '<b>' + fmtTime(state.elapsed) + '</b></div>';
     oStats.hidden = false;
     oStats.innerHTML =
       '<div>' + T('PONTOS') + '<b>' + state.score + '</b></div>' +
-      '<div>' + T('RECORDE') + '<b>' + state.best + '</b></div>' +
-      '<div>' + T('FASE') + '<b>' + (state.phase + 1) + '/5</b></div>';
+      '<div>' + T('RECORDE') + '<b>' + best + '</b></div>' + third;
     oKeys.hidden = true;
     startBtn.textContent = T('JOGAR DE NOVO');
     menuBtn.hidden = false;
+    adContBtn.hidden = won || !(NATIVE && !usedContinue);
+    adDblBtn.hidden = !(NATIVE && !doubled && state.score >= 20);
+    syncHomeButtons();
+  }
+
+  function saveBest() {
+    if (state.score > stored(bestKey())) store(bestKey(), state.score);
+    if (state.run === 'campaign') state.best = Math.max(state.best, state.score);
+  }
+
+  function finishRun(won) {
+    saveBest();
+    store('regras.total', stored('regras.total') + state.score);
+    nextRuleEl.hidden = true;
+    hideCoach();
     showHome();
-    adContBtn.hidden = !(NATIVE && !usedContinue);
+    showResult(won);
     overlay.classList.remove('hidden');
     countRun();
-    sfx.over();
+    if (won) { sfx.win(); vibe([30, 40, 30]); } else { sfx.over(); vibe(120); }
+  }
+
+  function endGame() {
+    state.mode = 'over';
+    finishRun(false);
   }
 
   // ---------------------------------------------------------------- effects
@@ -596,6 +727,7 @@
     state.shake = 1;
     burst(player.x, player.y, '#ff6b8a', 26, 260, 0.8);
     sfx.hurt();
+    vibe(70);
     updateHUD();
 
     for (const e of enemies) {
@@ -643,10 +775,14 @@
 
     if (state.mode !== 'playing') return;
 
-    // rule clock
-    state.ruleLeft -= dt;
-    ruleBarEl.style.width = clamp((state.ruleLeft / RULE_TIME) * 100, 0, 100).toFixed(1) + '%';
-    if (state.ruleLeft <= 0) nextRule();
+    // rule clock (stopped while the first-run tutorial is on)
+    if (state.tut) updateTutorial(dt);
+    else {
+      state.ruleLeft -= dt;
+      if (!state.warned && state.ruleLeft <= 2) warnNext();
+      if (state.ruleLeft <= 0) nextRule();
+    }
+    ruleBarEl.style.width = clamp((state.ruleLeft / state.ruleDur) * 100, 0, 100).toFixed(1) + '%';
 
     const steps = Math.min(6, Math.max(1, Math.ceil(dt / (1 / 60))));
     const sdt = dt / steps;
@@ -665,7 +801,7 @@
     const rule = currentRule();
     const slipping = rule.id === 'gravidade';
     const fast = rule.id === 'rapido';
-    const phase = PHASES[state.phase];
+    const phase = curPhase();
 
     if (phase.goal === 'time') {
       state.phaseT += dt;
@@ -782,9 +918,10 @@
 
     // ---------------- enemies
     const want = Math.min(6, 1 + Math.floor(state.score / 200));
-    if (enemies.length < want) spawnEnemy();
+    if (enemies.length < want && !state.tut) spawnEnemy();
+    if (state.tut === 1) state.tutMove += sp * dt;
 
-    const targetSpeed = Math.min(170, 58 + state.score * 0.06) * (fast ? 1.35 : 1);
+    const targetSpeed = state.tut && state.tut < 3 ? 0 : Math.min(170, 58 + state.score * 0.06) * (fast ? 1.35 : 1);
 
     for (const e of enemies) {
       e.rot += e.spin * dt;
@@ -796,7 +933,7 @@
       e.x = clamp(e.x, 18, W - 18);
       e.y = clamp(e.y, 74, H - 18);
 
-      if (state.invuln <= 0 && d2(e.x, e.y, player.x, player.y) < (player.r + e.r - 2) ** 2) {
+      if (state.invuln <= 0 && !(state.tut && state.tut < 3) && d2(e.x, e.y, player.x, player.y) < (player.r + e.r - 2) ** 2) {
         damage();
       }
     }
@@ -997,7 +1134,7 @@
         right.push({ x: player.trail[i].x + dy * w * 0.5, y: player.trail[i].y - dx * w * 0.5 });
       }
 
-      const h = rule.color.replace('#', '');
+      const h = (config.trail === 'rule' ? rule.color : STREAK[config.trail]).replace('#', '');
       const rr = parseInt(h.slice(0, 2), 16);
       const gg = parseInt(h.slice(2, 4), 16);
       const bb = parseInt(h.slice(4, 6), 16);
@@ -1021,8 +1158,8 @@
     for (let i = 0; i < n; i++) {
       const t = player.trail[i];
       const a = (i / n) * 0.25;
-      ctx.globalAlpha = a;
-      ctx.fillStyle = rule.color;
+      ctx.globalAlpha = config.trail === 'rule' ? a : Math.min(1, a * 2.2);
+      ctx.fillStyle = trailColor(rule, i, n);
       ctx.beginPath();
       ctx.arc(t.x, t.y, player.r * (0.3 + a), 0, TAU);
       ctx.fill();
@@ -1042,8 +1179,8 @@
     ctx.shadowBlur = 22;
     ctx.strokeStyle = rule.color;
     ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.r, 0, TAU);
+    const heading = Math.hypot(p.vx, p.vy) > 20 ? Math.atan2(p.vy, p.vx) : -Math.PI / 2;
+    shipPath(ctx, config.ship, p.x, p.y, p.r, config.ship === 'tri' ? heading : state.time * 0.8);
     ctx.stroke();
 
     ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
@@ -1147,7 +1284,7 @@
     }
     if (e.code === 'Space' || e.code === 'Enter') {
       if (state.mode === 'paused') resumeGame();
-      else if (state.mode === 'over' || state.mode === 'win') afterResult(startGame);
+      else if (state.mode === 'over' || state.mode === 'win') afterResult(restartSame);
       else if (state.mode === 'title') startGame();
     }
   });
@@ -1156,7 +1293,7 @@
 
   startBtn.addEventListener('click', () => {
     if (state.mode === 'paused') resumeGame();
-    else if (state.mode === 'over' || state.mode === 'win') afterResult(startGame);
+    else if (state.mode === 'over' || state.mode === 'win') afterResult(restartSame);
     else if (state.mode === 'title') startGame();
   });
 
@@ -1167,6 +1304,8 @@
   const NATIVE = !!(window.Native && typeof window.Native.send === 'function');
   const adContBtn = document.getElementById('adContBtn');
   const noAdsBtn = document.getElementById('noAdsBtn');
+  const adDblBtn = document.getElementById('adDblBtn');
+  let doubled = false;
   const INTER_EVERY = 3;
   const INTER_FREE_RUNS = 2;
   let noAds = false;
@@ -1186,6 +1325,7 @@
 
   function flash(text) {
     bannerEl.textContent = text;
+    bannerEl.classList.add('msg');
     bannerEl.classList.add('show');
     clearTimeout(bannerEl.timer);
     bannerEl.timer = setTimeout(() => bannerEl.classList.remove('show'), 2200);
@@ -1258,14 +1398,48 @@
     lastRewardAt = Date.now();
     interDue = false;
     adContBtn.hidden = true;
+    adDblBtn.hidden = true;
     menuBtn.hidden = true;
     document.body.classList.remove('intro');
     showHome();
     overlay.classList.add('hidden');
-    startPhase(state.phase);
+    if (state.run === 'campaign') {
+      startPhase(state.phase);
+    } else {
+      // keep the run going: clear the arena around the ship
+      enemies = [];
+      spawnEnemy();
+      spawnEnemy();
+      state.mode = 'playing';
+      applyRule(pickNext(), true);
+    }
     state.hearts = 3;
-    state.invuln = 2.2;
+    state.invuln = 2.5;
     updateHUD();
+  }
+
+  // the video doubles this run's points (once per run)
+  if (adDblBtn) {
+    adDblBtn.addEventListener('click', async (e) => {
+      e.preventDefault();
+      if (adBusy || (state.mode !== 'over' && state.mode !== 'win') || doubled) return;
+      adBusy = true;
+      adDblBtn.disabled = true;
+      const r = await showRewarded();
+      adBusy = false;
+      adDblBtn.disabled = false;
+      if (r === 'ok') {
+        doubled = true;
+        lastRewardAt = Date.now();
+        interDue = false;
+        store('regras.total', stored('regras.total') + state.score);
+        state.score *= 2;
+        saveBest();
+        updateHUD();
+        showResult(state.mode === 'win');
+        flash(T('Pontos dobrados!'));
+      } else if (r === 'na') flash(T('Nenhum vídeo disponível agora. Tente de novo.'));
+    });
   }
 
   if (adContBtn) {
@@ -1289,6 +1463,181 @@
   }
   nativeCall('hello');
 
+
+  // ---------------------------------------------------------------- first-run tutorial
+  const TUT = [
+    null,
+    { touch: 'Arraste o dedo em qualquer lugar para mover a nave.', keys: 'Use as setas ou WASD para mover a nave.' },
+    { touch: 'Pegue um orbe brilhante.' },
+    { touch: 'Desvie dos losangos vermelhos. Eles tiram vida.' },
+    { touch: 'A cor mostra a regra atual. Antes de ela trocar, a próxima aparece no topo.' }
+  ];
+
+  function startTutorial() {
+    state.tut = 1;
+    state.tutT = 0;
+    state.tutMove = 0;
+    showCoach();
+  }
+
+  function showCoach() {
+    const step = TUT[state.tut];
+    coachEl.textContent = T(isTouch || !step.keys ? step.touch : step.keys);
+    coachEl.hidden = false;
+  }
+
+  function hideCoach() {
+    state.tut = 0;
+    coachEl.hidden = true;
+  }
+
+  function updateTutorial(dt) {
+    state.tutT += dt;
+    let done = false;
+    if (state.tut === 1) done = state.tutMove > 160;
+    else if (state.tut === 2) done = state.progress >= 1;
+    else if (state.tut === 3) done = state.tutT > 4;
+    else if (state.tut === 4) done = state.tutT > 5;
+    if (!done) return;
+    state.tut++;
+    state.tutT = 0;
+    if (state.tut >= TUT.length) {
+      hideCoach();
+      store('regras.tutDone', 1);
+      state.ruleLeft = state.ruleDur;
+      return;
+    }
+    showCoach();
+  }
+
+  // ---------------------------------------------------------------- ships and trails
+  const SHIPS = [
+    { id: 'ring', name: 'Anel', cost: 0 },
+    { id: 'tri', name: 'Flecha', cost: 300 },
+    { id: 'dia', name: 'Cristal', cost: 900 },
+    { id: 'hex', name: 'Colmeia', cost: 1800 },
+    { id: 'star', name: 'Estrela', cost: 3500 }
+  ];
+  const TRAILS = [
+    { id: 'rule', name: 'Da regra', cost: 0 },
+    { id: 'white', name: 'Neve', cost: 500 },
+    { id: 'gold', name: 'Ouro', cost: 1500 },
+    { id: 'rainbow', name: 'Arco-íris', cost: 2500 },
+    { id: 'fire', name: 'Fogo', cost: 5000 }
+  ];
+  if (!SHIPS.some((x) => x.id === config.ship)) config.ship = 'ring';
+  if (!TRAILS.some((x) => x.id === config.trail)) config.trail = 'rule';
+
+  function shipPath(c, id, x, y, r, ang) {
+    c.beginPath();
+    if (id === 'ring') { c.arc(x, y, r, 0, TAU); return; }
+    const pts = id === 'tri' ? 3 : id === 'dia' ? 4 : id === 'hex' ? 6 : 10;
+    for (let i = 0; i < pts; i++) {
+      const a = ang + (i / pts) * TAU;
+      const rr = id === 'star' ? (i % 2 ? r * 0.5 : r * 1.15) : id === 'tri' && i === 0 ? r * 1.3 : r * 1.08;
+      const px = x + Math.cos(a) * rr;
+      const py = y + Math.sin(a) * rr;
+      if (i) c.lineTo(px, py); else c.moveTo(px, py);
+    }
+    c.closePath();
+  }
+
+  function trailColor(rule, i, n) {
+    switch (config.trail) {
+      case 'white': return '#f4f8ff';
+      case 'gold': return '#ffcf4a';
+      case 'rainbow': return 'hsl(' + ((state.time * 140 + i * 14) % 360).toFixed(0) + ',95%,65%)';
+      case 'fire': return 'hsl(' + (8 + (i / Math.max(1, n)) * 42).toFixed(0) + ',100%,58%)';
+      default: return rule.color;
+    }
+  }
+  const STREAK = { white: '#f4f8ff', gold: '#ffcf4a', rainbow: '#b48cff', fire: '#ff7a3a' };
+
+  function drawPreview(cv, kind, id) {
+    const c = cv.getContext('2d');
+    const d = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = 44 * d;
+    cv.height = 44 * d;
+    c.setTransform(d, 0, 0, d, 0, 0);
+    const col = currentRule().color;
+    if (kind === 'trail') {
+      for (let i = 0; i < 9; i++) {
+        c.globalAlpha = 0.25 + i * 0.08;
+        c.fillStyle = id === 'rule' ? col : (id === 'rainbow' ? 'hsl(' + i * 40 + ',95%,65%)' : id === 'fire' ? 'hsl(' + (8 + i * 5) + ',100%,58%)' : STREAK[id]);
+        c.beginPath();
+        c.arc(6 + i * 4, 30 - i * 2, 2 + i * 0.4, 0, TAU);
+        c.fill();
+      }
+      c.globalAlpha = 1;
+      return;
+    }
+    c.strokeStyle = col;
+    c.lineWidth = 2.4;
+    shipPath(c, id, 22, 22, 11, -Math.PI / 2);
+    c.stroke();
+    c.fillStyle = '#fff';
+    c.beginPath();
+    c.arc(22, 22, 3, 0, TAU);
+    c.fill();
+  }
+
+  function renderShips() {
+    const total = stored('regras.total');
+    document.getElementById('shipsTip').textContent =
+      T('Seus pontos de todas as partidas liberam naves e rastros.') + ' ' + T('Total: ') + total;
+    const fill = (el, list, kind) => {
+      el.innerHTML = list.map((it) => {
+        const open = total >= it.cost;
+        const on = (kind === 'ship' ? config.ship : config.trail) === it.id;
+        return '<button type="button" data-kind="' + kind + '" data-id="' + it.id + '" aria-pressed="' + on + '"' +
+          (open ? '' : ' disabled') + '><canvas></canvas>' + T(it.name) +
+          '<small>' + (open ? (on ? T('Em uso') : T('Usar')) : it.cost + ' ' + T('pts')) + '</small></button>';
+      }).join('');
+      el.querySelectorAll('button').forEach((b) => drawPreview(b.querySelector('canvas'), kind, b.dataset.id));
+    };
+    fill(document.getElementById('shipGrid'), SHIPS, 'ship');
+    fill(document.getElementById('trailGrid'), TRAILS, 'trail');
+  }
+
+  shipsEl.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-kind]');
+    if (!b || b.disabled) return;
+    e.preventDefault();
+    if (b.dataset.kind === 'ship') config.ship = b.dataset.id;
+    else config.trail = b.dataset.id;
+    saveConfig();
+    sfx.pick();
+    renderShips();
+  });
+
+  // ---------------------------------------------------------------- mode buttons
+  endlessBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    ensureAudio();
+    if (!stored('regras.won')) { flash(T('Vença as 5 fases para liberar o Modo Infinito.')); return; }
+    if (state.mode === 'over' || state.mode === 'win') afterResult(() => startOpen('endless'));
+    else startOpen('endless');
+  });
+  dailyBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    ensureAudio();
+    if (state.mode === 'over' || state.mode === 'win') afterResult(() => startOpen('daily'));
+    else startOpen('daily');
+  });
+  shipsBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    ensureAudio();
+    homeEl.hidden = true;
+    settingsEl.hidden = true;
+    howtoEl.hidden = true;
+    shipsEl.hidden = false;
+    renderShips();
+  });
+  document.getElementById('shipsBack').addEventListener('click', (e) => {
+    e.preventDefault();
+    showHome();
+  });
+
   // ---------------------------------------------------------------- pause & sound
   const pauseBtn = document.getElementById('pauseBtn');
   const soundBtn = document.getElementById('soundBtn');
@@ -1308,7 +1657,22 @@
   function showHome() {
     settingsEl.hidden = true;
     howtoEl.hidden = true;
+    shipsEl.hidden = true;
     homeEl.hidden = false;
+    syncHomeButtons();
+  }
+
+  // mode buttons only where a new run can start (not on the pause screen)
+  function syncHomeButtons() {
+    const free = state.mode === 'title' || state.mode === 'over' || state.mode === 'win';
+    const won = stored('regras.won') > 0;
+    endlessBtn.hidden = !free;
+    dailyBtn.hidden = !free;
+    shipsBtn.hidden = !free;
+    endlessBtn.textContent = T('MODO INFINITO') + (won ? '' : ' · ' + T('BLOQUEADO'));
+    endlessBtn.classList.toggle('locked', !won);
+    const dBest = stored('regras.daily.' + todayKey());
+    dailyBtn.textContent = T('DESAFIO DO DIA') + (dBest ? ' · ' + dBest : '');
   }
 
   const TITLE_HTML = T('REGRAS<br>QUE MUDAM');
@@ -1340,12 +1704,14 @@
 
   function showHowto() {
     homeEl.hidden = true;
+    shipsEl.hidden = true;
     settingsEl.hidden = true;
     howtoEl.hidden = false;
   }
 
   function showSettings() {
     homeEl.hidden = true;
+    shipsEl.hidden = true;
     howtoEl.hidden = true;
     settingsEl.hidden = false;
     syncOptions();
@@ -1358,6 +1724,7 @@
         let on;
         if (seg.dataset.opt === 'control') on = config.control === v;
         else if (seg.dataset.opt === 'sens') on = config.sens === v;
+        else if (seg.dataset.opt === 'vib') on = (v === 'on') === config.vib;
         else on = (v === 'off') === muted;
         b.setAttribute('aria-pressed', on ? 'true' : 'false');
       });
@@ -1373,6 +1740,7 @@
       const v = b.dataset.value;
       if (seg.dataset.opt === 'control') config.control = v;
       else if (seg.dataset.opt === 'sens') config.sens = v;
+      else if (seg.dataset.opt === 'vib') { config.vib = v === 'on'; if (config.vib) vibe(40); }
       else if ((v === 'off') !== muted) toggleMute();
       saveConfig();
       syncOptions();
@@ -1469,6 +1837,7 @@
   updateHUD();
   syncOptions();
   updateHints();
+  syncHomeButtons();
 
   let last = performance.now();
   function frame(now) {
