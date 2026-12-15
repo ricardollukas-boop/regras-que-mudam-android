@@ -27,6 +27,7 @@ jobs:
           VERSION_CODE: ${{ github.run_number }}
         run: gradle --no-daemon :app:bundleRelease
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: regras-que-mudam-aab-${{ github.run_number }}
           path: app/build/outputs/bundle/release/*.aab
