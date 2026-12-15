@@ -135,7 +135,8 @@
       <button id="howtoBack" class="ghost" type="button">VOLTAR</button>
     </div>
   </div>
-  <script src="i18n.js"></script>
+  <script data-sk="sound-guard">/* Sidekin Labs: proteção de som para celular — área de áudio maior (sem cortes/chiado), corte de graves que o alto-falante não toca e limitador contra distorção. */(function(){var A=window.AudioContext||window.webkitAudioContext;if(!A||A.__skGuard)return;function G(o){o=Object.assign({},o||{});o.latencyHint='playback';var c;try{c=new A(o)}catch(e){c=new A()}try{var hp=c.createBiquadFilter();hp.type='highpass';hp.frequency.value=110;hp.Q.value=.5;var lim=c.createDynamicsCompressor();lim.threshold.value=-2;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=.002;lim.release.value=.12;hp.connect(lim);lim.connect(c.destination);Object.defineProperty(c,'destination',{value:hp,configurable:true})}catch(e){}return c}G.prototype=A.prototype;G.__skGuard=1;try{Object.setPrototypeOf(G,A)}catch(e){}window.AudioContext=G;if(window.webkitAudioContext)window.webkitAudioContext=G})();</script>
+<script src="i18n.js"></script>
   <script src="game.js"></script>
 </body>
 </html>
