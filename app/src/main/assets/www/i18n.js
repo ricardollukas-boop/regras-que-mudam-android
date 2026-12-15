@@ -46,6 +46,8 @@
     'SEM ANÚNCIOS': 'NO ADS',
     'SEM ANÚNCIOS · ': 'NO ADS · ',
     'Sem anúncios ✓': 'No ads ✓',
+    'SAIR DO JOGO': 'EXIT GAME',
+    'TOQUE DE NOVO PARA SAIR': 'TAP AGAIN TO EXIT',
     'Nenhum vídeo disponível agora. Tente de novo.': 'No video available right now. Try again.',
     'Compra não concluída.': 'Purchase not completed.',
     'Obrigado! Anúncios removidos.': 'Thanks! Ads removed.',

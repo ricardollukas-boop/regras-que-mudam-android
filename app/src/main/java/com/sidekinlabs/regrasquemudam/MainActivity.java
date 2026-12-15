@@ -22,6 +22,7 @@ public class MainActivity extends Activity {
 
     /** The game calls window.Native.send("rewarded" | "inter" | "buy" | "hello"). */
     private final class Bridge {
+        @JavascriptInterface public void exit() { runOnUiThread(MainActivity.this::finishAndRemoveTask); }
         @JavascriptInterface public void send(String cmd) { runOnUiThread(() -> { if (mon != null) mon.handle(cmd); }); }
     }
 

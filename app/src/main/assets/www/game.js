@@ -1462,6 +1462,19 @@
     });
   }
   nativeCall('hello');
+  // Exit button (Android app only): two taps so nobody closes the game by accident.
+  const exitBtn = document.getElementById('exitBtn');
+  if (exitBtn && NATIVE && typeof window.Native.exit === 'function') {
+    let armed = 0;
+    exitBtn.hidden = false;
+    exitBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (Date.now() - armed < 3000) { try { window.Native.exit(); } catch (err) { /* ignore */ } return; }
+      armed = Date.now();
+      exitBtn.textContent = T('TOQUE DE NOVO PARA SAIR');
+      setTimeout(() => { exitBtn.textContent = T('SAIR DO JOGO'); }, 3000);
+    });
+  }
 
 
   // ---------------------------------------------------------------- first-run tutorial
