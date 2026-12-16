@@ -1,9 +1,11 @@
 package com.sidekinlabs.regrasquemudam;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import com.android.billingclient.api.*;
 import com.google.android.gms.ads.*;
 import com.google.android.gms.ads.interstitial.InterstitialAd;
@@ -33,6 +35,14 @@ final class Monetize implements PurchasesUpdatedListener {
     private boolean adsReady, loadingR, loadingI, noAds, showing;
     private RewardedAd rewarded;
     private InterstitialAd interstitial;
+    private long rewardedAt, interstitialAt;
+    private int session;
+    /** Ads cached longer than this are thrown away and reloaded (stale ads can show blank). */
+    private static final long MAX_AGE_MS = 45 * 60 * 1000L;
+    /** If the ad never reports a real impression, close it after this long. */
+    private static final long NO_IMPRESSION_MS = 10_000L;
+    /** Hard limit: no ad may keep the player stuck longer than this. */
+    private static final long HARD_LIMIT_MS = 60_000L;
     private BillingClient billing;
     private ProductDetails product;
 
@@ -89,7 +99,7 @@ final class Monetize implements PurchasesUpdatedListener {
         if (!adsReady || rewarded != null || loadingR || act.isFinishing()) return;
         loadingR = true;
         RewardedAd.load(act, REWARDED, new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
-            @Override public void onAdLoaded(RewardedAd ad) { rewarded = ad; loadingR = false; }
+            @Override public void onAdLoaded(RewardedAd ad) { rewarded = ad; rewardedAt = SystemClock.elapsedRealtime(); loadingR = false; }
             @Override public void onAdFailedToLoad(LoadAdError e) { loadingR = false; later(Monetize.this::loadRewarded); }
         });
     }
@@ -98,37 +108,76 @@ final class Monetize implements PurchasesUpdatedListener {
         if (!adsReady || noAds || interstitial != null || loadingI || act.isFinishing()) return;
         loadingI = true;
         InterstitialAd.load(act, INTERSTITIAL, new AdRequest.Builder().build(), new InterstitialAdLoadCallback() {
-            @Override public void onAdLoaded(InterstitialAd ad) { interstitial = ad; loadingI = false; }
+            @Override public void onAdLoaded(InterstitialAd ad) { interstitial = ad; interstitialAt = SystemClock.elapsedRealtime(); loadingI = false; }
             @Override public void onAdFailedToLoad(LoadAdError e) { loadingI = false; later(Monetize.this::loadInterstitial); }
         });
     }
 
+    private static boolean stale(long at) { return SystemClock.elapsedRealtime() - at > MAX_AGE_MS; }
+
+    /**
+     * Watchdog for ads that freeze (black screen, no close button). If no impression is
+     * reported soon, or the ad is still up after the hard limit, bring the game activity back
+     * to the front, which closes the stuck ad activity above it.
+     */
+    private void watch(int s, boolean[] impression, Runnable finish) {
+        main.postDelayed(() -> { if (s == session && showing && !impression[0]) rescue(finish); }, NO_IMPRESSION_MS);
+        main.postDelayed(() -> { if (s == session && showing) rescue(finish); }, HARD_LIMIT_MS);
+    }
+
+    private void rescue(Runnable finish) {
+        session++;
+        Intent back = new Intent(act, act.getClass())
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        try { act.startActivity(back); } catch (RuntimeException ignored) { }
+        finish.run();
+    }
+
     private void showRewarded() {
+        if (rewarded != null && stale(rewardedAt)) rewarded = null;
         if (rewarded == null || showing) { out.send("rewarded:na"); loadRewarded(); return; }
         RewardedAd ad = rewarded;
         rewarded = null;
         showing = true;
+        final int s = ++session;
         final boolean[] earned = {false};
+        final boolean[] impression = {false};
+        final boolean[] done = {false};
+        final Runnable finish = () -> {
+            if (done[0]) return;
+            done[0] = true; showing = false; out.send("rewarded:" + (earned[0] ? "ok" : "no")); loadRewarded();
+        };
         ad.setFullScreenContentCallback(new FullScreenContentCallback() {
-            @Override public void onAdDismissedFullScreenContent() {
-                showing = false; out.send("rewarded:" + (earned[0] ? "ok" : "no")); loadRewarded();
-            }
+            @Override public void onAdImpression() { impression[0] = true; }
+            @Override public void onAdDismissedFullScreenContent() { finish.run(); }
             @Override public void onAdFailedToShowFullScreenContent(AdError e) {
-                showing = false; out.send("rewarded:na"); loadRewarded();
+                if (done[0]) return;
+                done[0] = true; showing = false; out.send("rewarded:na"); loadRewarded();
             }
         });
+        watch(s, impression, finish);
         ad.show(act, item -> earned[0] = true);
     }
 
     private void showInterstitial() {
+        if (interstitial != null && stale(interstitialAt)) interstitial = null;
         if (noAds || interstitial == null || showing) { out.send("inter:done"); loadInterstitial(); return; }
         InterstitialAd ad = interstitial;
         interstitial = null;
         showing = true;
+        final int s = ++session;
+        final boolean[] impression = {false};
+        final boolean[] done = {false};
+        final Runnable finish = () -> {
+            if (done[0]) return;
+            done[0] = true; showing = false; out.send("inter:done"); loadInterstitial();
+        };
         ad.setFullScreenContentCallback(new FullScreenContentCallback() {
-            @Override public void onAdDismissedFullScreenContent() { showing = false; out.send("inter:done"); loadInterstitial(); }
-            @Override public void onAdFailedToShowFullScreenContent(AdError e) { showing = false; out.send("inter:done"); loadInterstitial(); }
+            @Override public void onAdImpression() { impression[0] = true; }
+            @Override public void onAdDismissedFullScreenContent() { finish.run(); }
+            @Override public void onAdFailedToShowFullScreenContent(AdError e) { finish.run(); }
         });
+        watch(s, impression, finish);
         ad.show(act);
     }
 
