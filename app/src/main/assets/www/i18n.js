@@ -1,13 +1,17 @@
-/* Language: Portuguese on phones set to Portuguese, English everywhere else.
-   The game is written in Portuguese; T() turns each text into English when needed. */
+/* Language: the player's choice (IDIOMA button in the menu), or else the phone's language:
+   Portuguese, Spanish, English everywhere else.
+   The game is written in Portuguese; T() turns each text into English or Spanish when needed. */
 (function () {
   'use strict';
   var lang = 'en';
   try {
     var l = (navigator.languages && navigator.languages[0]) || navigator.language || '';
-    if (/^pt/i.test(l)) lang = 'pt';
+    if (/^pt/i.test(l)) lang = 'pt'; else if (/^es/i.test(l)) lang = 'es';
+    var saved = localStorage.getItem('regras.lang');
+    if (saved === 'pt' || saved === 'en' || saved === 'es') lang = saved;
   } catch (e) { /* keep English */ }
   window.LANG = lang;
+  window.SK_LANG = lang;
 
   var EN = {
     // HUD and title
@@ -42,6 +46,8 @@
     'COMO JOGAR': 'HOW TO PLAY',
     'INÍCIO': 'HOME',
     'VOLTAR': 'BACK',
+    'IDIOMA': 'LANGUAGE',
+    'FASE 1/5 · 0/5 ORBES': 'STAGE 1/5 · 0/5 ORBS',
     '▶ CONTINUAR (VÍDEO)': '▶ CONTINUE (VIDEO)',
     'SEM ANÚNCIOS': 'NO ADS',
     'SEM ANÚNCIOS · ': 'NO ADS · ',
@@ -153,29 +159,201 @@
     'Seus pontos de todas as partidas liberam naves e rastros. Total: ': 'Points from all your runs unlock ships and trails. Total: '
   };
 
+  var ES = {
+    'PONTOS': 'PUNTOS',
+    'VIDAS': 'VIDAS',
+    'Desligar som': 'Quitar sonido',
+    'Ligar som': 'Activar sonido',
+    'Pausar': 'Pausar',
+    'UM JOGO QUE MUDA DE REGRA': 'UN JUEGO QUE CAMBIA DE REGLA',
+    'REGRAS': 'REGLAS',
+    'QUE MUDAM': 'QUE CAMBIAN',
+    'REGRAS<br>QUE MUDAM': 'REGLAS<br>QUE CAMBIAN',
+    'Cinco fases, cada uma com uma meta. A regra troca a cada 18 segundos. Adapte-se ou perca.':
+      'Cinco fases, cada una con una meta. La regla cambia cada 18 segundos. Adáptate o pierde.',
+    'AGORA NO JOGO: ': 'AHORA EN EL JUEGO: ',
+    'Arraste': 'Arrastra',
+    'o dedo ou o mouse para mover': 'el dedo o el ratón para moverte',
+    'Setas': 'Flechas',
+    'ou': 'o',
+    'também funcionam': 'también funcionan',
+    'Pegue orbes. Evite os losangos vermelhos.': 'Atrapa orbes. Evita los rombos rojos.',
+    '<li><b>Arraste</b> em qualquer lugar: o dedo vira um joystick</li>':
+      '<li><b>Arrastra</b> en cualquier lugar: el dedo se vuelve un joystick</li>',
+    '<li><b>Arraste</b>: o dedo aponta o destino da nave</li>':
+      '<li><b>Arrastra</b>: el dedo señala el destino de la nave</li>',
+    '<li>Pegue orbes. Evite os losangos vermelhos.</li>': '<li>Atrapa orbes. Evita los rombos rojos.</li>',
+    'JOGAR': 'JUGAR',
+    'JOGAR DE NOVO': 'JUGAR DE NUEVO',
+    'CONTINUAR': 'CONTINUAR',
+    'CONTROLES': 'CONTROLES',
+    'COMO JOGAR': 'CÓMO JUGAR',
+    'INÍCIO': 'INICIO',
+    'VOLTAR': 'VOLVER',
+    'IDIOMA': 'IDIOMA',
+    '▶ CONTINUAR (VÍDEO)': '▶ CONTINUAR (VIDEO)',
+    'SEM ANÚNCIOS': 'SIN ANUNCIOS',
+    'SEM ANÚNCIOS · ': 'SIN ANUNCIOS · ',
+    'Sem anúncios ✓': 'Sin anuncios ✓',
+    'SAIR DO JOGO': 'SALIR DEL JUEGO',
+    'TOQUE DE NOVO PARA SAIR': 'TOCA DE NUEVO PARA SALIR',
+    'Nenhum vídeo disponível agora. Tente de novo.': 'No hay ningún video disponible ahora. Inténtalo de nuevo.',
+    'Compra não concluída.': 'Compra no completada.',
+    'Obrigado! Anúncios removidos.': '¡Gracias! Anuncios quitados.',
+    'Compra pendente. Os anúncios saem quando ela for confirmada.': 'Compra pendiente. Los anuncios se quitan cuando se confirme.',
+    'TOQUE': 'TOQUE',
+    'Joystick': 'Joystick',
+    'Seguir o dedo': 'Seguir el dedo',
+    'SENSIBILIDADE': 'SENSIBILIDAD',
+    'Baixa': 'Baja',
+    'Média': 'Media',
+    'Alta': 'Alta',
+    'SOM': 'SONIDO',
+    'Ligado': 'Activado',
+    'Desligado': 'Desactivado',
+    'No teclado: setas ou WASD para mover, P para pausar, M para o som.':
+      'En el teclado: flechas o WASD para moverte, P para pausar, M para el sonido.',
+    'A regra troca a cada 18 segundos. A cor da tela mostra a regra atual. Cada fase dura no mínimo 19 segundos.':
+      'La regla cambia cada 18 segundos. El color de la pantalla muestra la regla actual. Cada fase dura al menos 19 segundos.',
+    'Pegue os orbes. Desvie dos losangos vermelhos.': 'Atrapa los orbes. Esquiva los rombos rojos.',
+    'O dedo, as setas e o mouse movem a nave ao contrário.': 'El dedo, las flechas y el ratón mueven la nave al revés.',
+    'A arena fica escura. Só a área perto da nave tem luz.': 'La arena se oscurece. Solo hay luz cerca de la nave.',
+    'Sem atrito: a nave desliza e não para sozinha. A borda fica âmbar.': 'Sin fricción: la nave se desliza y no se detiene sola. El borde se pone ámbar.',
+    'Tudo acelera, mas cada orbe vale 2 pontos.': 'Todo se acelera, pero cada orbe vale 2 puntos.',
+    'Ficar parado por 1,5 segundo custa uma vida.': 'Quedarte quieto 1,5 segundos cuesta una vida.',
+    'Pegar um orbe dá 1 ponto. Levar um toque de losango custa 1 vida. Você começa cada fase com 3 vidas.':
+      'Atrapar un orbe da 1 punto. Tocar un rombo cuesta 1 vida. Empiezas cada fase con 3 vidas.',
+    'PRIMEIROS PASSOS': 'PRIMEROS PASOS',
+    'SOBREVIVA': 'SOBREVIVE',
+    'COLETA RÁPIDA': 'RECOLECCIÓN RÁPIDA',
+    'ARENA ESCURA': 'ARENA OSCURA',
+    'PROVA FINAL': 'PRUEBA FINAL',
+    'COLETE': 'RECOGE',
+    'INVERSO': 'INVERSO',
+    'ESCURO': 'OSCURO',
+    'GRAVIDADE': 'GRAVEDAD',
+    'RÁPIDO': 'RÁPIDO',
+    'NÃO PARE': 'NO PARES',
+    'Pegue os orbes. Desvie dos losangos.': 'Atrapa los orbes. Esquiva los rombos.',
+    'Os controles estão trocados.': 'Los controles están invertidos.',
+    'Só existe luz perto de você.': 'Solo hay luz cerca de ti.',
+    'Sem atrito: a nave desliza sem parar.': 'Sin fricción: la nave se desliza sin parar.',
+    'Tudo acelera. Pontos em dobro.': 'Todo se acelera. Puntos dobles.',
+    'Parado por 1,5 s custa uma vida.': 'Quieto 1,5 s cuesta una vida.',
+    'META CUMPRIDA · AGUARDE': 'META CUMPLIDA · ESPERA',
+    'FASE ': 'FASE ',
+    'FASE CONCLUÍDA': 'FASE COMPLETADA',
+    'VITÓRIA': 'VICTORIA',
+    'Você completou as cinco fases.': 'Completaste las cinco fases.',
+    'FIM': 'FIN',
+    'Você parou na fase ': 'Llegaste hasta la fase ',
+    ' de 5.': ' de 5.',
+    'RECORDE': 'RÉCORD',
+    'FASES': 'FASES',
+    'FASE': 'FASE',
+    ' ORBES': ' ORBES',
+    ' SEGUNDOS': ' SEGUNDOS',
+    'PAUSA': 'PAUSA',
+    'A arena espera. Volte quando quiser.': 'La arena espera. Vuelve cuando quieras.',
+    'PRÓXIMA: ': 'SIGUIENTE: ',
+    'Dois segundos antes de a regra trocar, a próxima aparece no topo da tela.': 'Dos segundos antes de que cambie la regla, la siguiente aparece arriba en la pantalla.',
+    'MODO INFINITO': 'MODO INFINITO',
+    'INFINITO': 'INFINITO',
+    'DESAFIO DO DIA': 'DESAFÍO DEL DÍA',
+    'BLOQUEADO': 'BLOQUEADO',
+    'NAVES': 'NAVES',
+    'NAVE': 'NAVE',
+    'RASTRO': 'ESTELA',
+    'TEMPO': 'TIEMPO',
+    'VIBRAÇÃO': 'VIBRACIÓN',
+    'Ligada': 'Activada',
+    'Desligada': 'Desactivada',
+    '▶ DOBRAR PONTOS (VÍDEO)': '▶ DUPLICAR PUNTOS (VIDEO)',
+    'Pontos dobrados!': '¡Puntos duplicados!',
+    'O Modo Infinito está liberado.': 'El Modo Infinito está desbloqueado.',
+    'Vença as 5 fases para liberar o Modo Infinito.': 'Supera las 5 fases para desbloquear el Modo Infinito.',
+    'Desafio do dia: você sobreviveu ': 'Desafío del día: sobreviviste ',
+    'Você sobreviveu ': 'Sobreviviste ',
+    'Seus pontos de todas as partidas liberam naves e rastros.': 'Tus puntos de todas las partidas desbloquean naves y estelas.',
+    'Total: ': 'Total: ',
+    'Em uso': 'En uso',
+    'Usar': 'Usar',
+    'pts': 'pts',
+    'Anel': 'Anillo',
+    'Flecha': 'Flecha',
+    'Cristal': 'Cristal',
+    'Colmeia': 'Colmena',
+    'Estrela': 'Estrella',
+    'Da regra': 'De la regla',
+    'Neve': 'Nieve',
+    'Ouro': 'Oro',
+    'Arco-íris': 'Arcoíris',
+    'Fogo': 'Fuego',
+    'Arraste o dedo em qualquer lugar para mover a nave.': 'Arrastra el dedo en cualquier lugar para mover la nave.',
+    'Use as setas ou WASD para mover a nave.': 'Usa las flechas o WASD para mover la nave.',
+    'Pegue um orbe brilhante.': 'Atrapa un orbe brillante.',
+    'Desvie dos losangos vermelhos. Eles tiram vida.': 'Esquiva los rombos rojos. Quitan vida.',
+    'A cor mostra a regra atual. Antes de ela trocar, a próxima aparece no topo.': 'El color muestra la regla actual. Antes de que cambie, la siguiente aparece arriba.',
+    'Seus pontos de todas as partidas liberam naves e rastros. Total: ': 'Tus puntos de todas las partidas desbloquean naves y estelas. Total: '
+  };
+
+  var D = lang === 'es' ? ES : EN;
+
   window.T = function (s) {
     if (lang === 'pt' || s == null) return s;
-    return Object.prototype.hasOwnProperty.call(EN, s) ? EN[s] : s;
+    return Object.prototype.hasOwnProperty.call(D, s) ? D[s] : s;
   };
 
   function translatePage() {
     if (lang === 'pt') return;
-    document.documentElement.lang = 'en';
-    document.title = 'Rules That Change';
+    document.documentElement.lang = lang;
+    document.title = lang === 'es' ? 'Reglas que Cambian' : 'Rules That Change';
     var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
     var node;
     while ((node = walker.nextNode())) {
       var raw = node.nodeValue;
       var key = raw.trim();
-      if (!key || !Object.prototype.hasOwnProperty.call(EN, key)) continue;
-      node.nodeValue = raw.replace(key, EN[key]);
+      if (!key || !Object.prototype.hasOwnProperty.call(D, key)) continue;
+      node.nodeValue = raw.replace(key, D[key]);
     }
     var labelled = document.querySelectorAll('[aria-label]');
     for (var i = 0; i < labelled.length; i++) {
       var v = labelled[i].getAttribute('aria-label');
-      if (Object.prototype.hasOwnProperty.call(EN, v)) labelled[i].setAttribute('aria-label', EN[v]);
+      if (Object.prototype.hasOwnProperty.call(D, v)) labelled[i].setAttribute('aria-label', D[v]);
     }
   }
 
   translatePage();
+
+  /* Sidekin Labs · seletor de idioma (Português / English / Español). Uso: skChooseLang('pt', function(l){...}) */
+  var chooseLang=function(cur,onPick){
+   var names={pt:'Português',en:'English',es:'Español'},label=cur==='en'?'Language':'Idioma';
+   var old=document.getElementById('skLangDlg');if(old)old.remove();
+   var d=document.createElement('dialog');d.id='skLangDlg';d.setAttribute('aria-label',label);
+   d.style.cssText='border:1px solid #8d7755;border-radius:18px;background:#081b29;color:#f5d99c;padding:18px;min-width:230px;max-width:86vw;font:600 16px/1.2 system-ui,sans-serif;box-shadow:0 18px 50px #000b';
+   var st=document.createElement('style');
+   st.textContent='#skLangDlg::backdrop{background:#000a}#skLangDlg button{all:unset!important;box-sizing:border-box!important;display:block!important;width:100%!important;min-height:48px!important;margin:8px 0 0!important;border-radius:24px!important;cursor:pointer!important;font:600 16px/46px system-ui,sans-serif!important;text-align:center!important;border:1px solid #8d7755!important;background:#0d2a3b!important;color:#f5d99c!important}#skLangDlg button[aria-current]{border-color:#ffd98a!important;background:#f0c36a!important;color:#231205!important}#skLangDlg button::before,#skLangDlg button::after{content:none!important;display:none!important}#skLangDlg button:focus-visible{outline:3px solid #85ffdf!important;outline-offset:2px!important}';
+   d.appendChild(st);
+   var h=document.createElement('div');h.textContent=label;h.style.cssText='font-size:13px;letter-spacing:.14em;text-transform:uppercase;opacity:.85;margin:0 0 12px;text-align:center';d.appendChild(h);
+   Object.keys(names).forEach(function(l){
+     var b=document.createElement('button');b.type='button';b.textContent=names[l];b.lang=l==='pt'?'pt-BR':l;
+     if(l===cur)b.setAttribute('aria-current','true');
+     b.onclick=function(){d.close();if(l!==cur)onPick(l)};
+     d.appendChild(b);
+   });
+   d.addEventListener('click',function(e){if(e.target===d)d.close()});
+   d.addEventListener('close',function(){d.remove()});
+   document.body.appendChild(d);d.showModal();
+  };
+  var langBtn = document.getElementById('langBtn');
+  var homeBtn = document.getElementById('menuBtn');
+  if (langBtn && homeBtn) { /* only on the home screen: changing language restarts the game */
+    var sync = function () { langBtn.hidden = !homeBtn.hidden; };
+    new MutationObserver(sync).observe(homeBtn, { attributes: true, attributeFilter: ['hidden'] });
+    sync();
+  }
+  if (langBtn) langBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    chooseLang(lang, function (l) { try { localStorage.setItem('regras.lang', l); } catch (err) { /* ignore */ } location.reload(); });
+  });
 })();
