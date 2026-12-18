@@ -23,12 +23,16 @@
  const sess=(+ls.get('sk_sess',0)||0)+1;ls.set('sk_sess',sess);
  function moreGames(){
    const n=N();if(n){try{n.moreGames();return}catch(e){}}
-   if(Cap()){location.href=URL;return}
+   const c=Cap(),pl=c&&c.Plugins&&c.Plugins.SidekinPromo;
+   if(pl&&pl.moreGames){pl.moreGames().catch(()=>{location.href=URL});return}
+   if(c){location.href=URL;return}
    try{window.open(URL,'_blank','noopener')}catch(e){location.href=URL}
  }
  function review(){
    const n=N();if(n){try{n.review();return true}catch(e){}}
-   const c=Cap();const p=c&&c.Plugins&&c.Plugins.InAppReview;
+   const c=Cap(),sp=c&&c.Plugins&&c.Plugins.SidekinPromo;
+   if(sp&&sp.review){sp.review().catch(()=>{});return true}
+   const p=c&&c.Plugins&&c.Plugins.InAppReview;
    if(p&&p.requestReview){p.requestReview().catch(()=>{});return true}
    return false;
  }
