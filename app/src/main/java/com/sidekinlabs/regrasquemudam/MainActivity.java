@@ -58,6 +58,7 @@ public class MainActivity extends Activity {
 
         web.setWebViewClient(new WebViewClient());
         web.addJavascriptInterface(new Bridge(), "Native");
+        web.addJavascriptInterface(new SidekinPromo(this), "SidekinPromoNative");
         setContentView(web);
 
         hideSystemBars();
