@@ -21,6 +21,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Google AdMob ads and the one-time "Remove ads" purchase. Talks to the game through short text messages. */
 final class Monetize implements PurchasesUpdatedListener {
+    // Quando o Google não tem anúncio, espera cada vez mais antes de pedir de novo
+    // (30 s, 1, 2, 4, 8 min, no máximo 10 min). Pedir sem parar derruba a taxa de preenchimento.
+    private int rFails, iFails;
+    private long rRetryAt, iRetryAt;
+    private static long backoffMs(int fails) { return Math.min(30000L << Math.min(Math.max(fails, 1) - 1, 5), 600000L); }
     interface Out { void send(String message); }
 
     static final String REWARDED = "ca-app-pub-2430144300919107/7961617895";
@@ -93,23 +98,24 @@ final class Monetize implements PurchasesUpdatedListener {
         }))).start();
     }
 
-    private void later(Runnable r) { main.postDelayed(r, 30000); }
 
     private void loadRewarded() {
+        if (SystemClock.elapsedRealtime() < rRetryAt) return;
         if (!adsReady || rewarded != null || loadingR || act.isFinishing()) return;
         loadingR = true;
         RewardedAd.load(act, REWARDED, new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
-            @Override public void onAdLoaded(RewardedAd ad) { rewarded = ad; rewardedAt = SystemClock.elapsedRealtime(); loadingR = false; }
-            @Override public void onAdFailedToLoad(LoadAdError e) { loadingR = false; later(Monetize.this::loadRewarded); }
+            @Override public void onAdLoaded(RewardedAd ad) { rewarded = ad; rFails = 0; rewardedAt = SystemClock.elapsedRealtime(); loadingR = false; }
+            @Override public void onAdFailedToLoad(LoadAdError e) { loadingR = false; rFails++; long d = backoffMs(rFails); rRetryAt = SystemClock.elapsedRealtime() + d; main.postDelayed(Monetize.this::loadRewarded, d); }
         });
     }
 
     private void loadInterstitial() {
+        if (SystemClock.elapsedRealtime() < iRetryAt) return;
         if (!adsReady || noAds || interstitial != null || loadingI || act.isFinishing()) return;
         loadingI = true;
         InterstitialAd.load(act, INTERSTITIAL, new AdRequest.Builder().build(), new InterstitialAdLoadCallback() {
-            @Override public void onAdLoaded(InterstitialAd ad) { interstitial = ad; interstitialAt = SystemClock.elapsedRealtime(); loadingI = false; }
-            @Override public void onAdFailedToLoad(LoadAdError e) { loadingI = false; later(Monetize.this::loadInterstitial); }
+            @Override public void onAdLoaded(InterstitialAd ad) { interstitial = ad; iFails = 0; interstitialAt = SystemClock.elapsedRealtime(); loadingI = false; }
+            @Override public void onAdFailedToLoad(LoadAdError e) { loadingI = false; iFails++; long d = backoffMs(iFails); iRetryAt = SystemClock.elapsedRealtime() + d; main.postDelayed(Monetize.this::loadInterstitial, d); }
         });
     }
 
