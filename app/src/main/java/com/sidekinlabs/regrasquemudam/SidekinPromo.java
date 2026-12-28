@@ -30,6 +30,23 @@ public final class SidekinPromo {
     }
 
     @JavascriptInterface
+    public String pkg() { return activity.getPackageName(); }
+
+    /** Abre na Play Store a página de um jogo da Sidekin Labs. Só aceita os nossos pacotes. */
+    @JavascriptInterface
+    public void openGame(String pkg) {
+        if (pkg == null || !pkg.matches("com\\.sidekin(labs)?\\.[a-z0-9]{3,40}")) return;
+        activity.runOnUiThread(() -> {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + pkg)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                activity.startActivity(new Intent(i).setPackage("com.android.vending"));
+            } catch (Exception e) {
+                try { activity.startActivity(i); } catch (Exception ignored) { }
+            }
+        });
+    }
+
+    @JavascriptInterface
     public void review() {
         activity.runOnUiThread(() -> {
             if (asking || activity.isFinishing()) return;

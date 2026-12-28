@@ -14,6 +14,13 @@
   window.SK_LANG = lang;
 
   var EN = {
+    '▶ VER ANÚNCIO E CONTINUAR': '▶ WATCH AD TO CONTINUE',
+    '▶ VER ANÚNCIO E DOBRAR PONTOS': '▶ WATCH AD FOR DOUBLE POINTS',
+    'PRIVACIDADE DOS ANÚNCIOS': 'AD PRIVACY OPTIONS',
+    'Não foi possível abrir as opções de privacidade.': 'Could not open privacy options.',
+    'REMOVER ANÚNCIOS ENTRE PARTIDAS · ': 'REMOVE ADS BETWEEN RUNS · ',
+    'Anúncios entre partidas removidos. Vídeos de recompensa continuam opcionais.': 'Ads between runs removed. Rewarded videos remain optional.',
+    'Compra pendente. Aguarde a confirmação da loja.': 'Purchase pending. Awaiting store confirmation.',
     // HUD and title
     'PONTOS': 'POINTS',
     'VIDAS': 'LIVES',
@@ -160,6 +167,13 @@
   };
 
   var ES = {
+    '▶ VER ANÚNCIO E CONTINUAR': '▶ VER ANUNCIO Y CONTINUAR',
+    '▶ VER ANÚNCIO E DOBRAR PONTOS': '▶ VER ANUNCIO Y DUPLICAR PUNTOS',
+    'PRIVACIDADE DOS ANÚNCIOS': 'PRIVACIDAD DE ANUNCIOS',
+    'Não foi possível abrir as opções de privacidade.': 'No se pudieron abrir las opciones de privacidad.',
+    'REMOVER ANÚNCIOS ENTRE PARTIDAS · ': 'QUITAR ANUNCIOS ENTRE PARTIDAS · ',
+    'Anúncios entre partidas removidos. Vídeos de recompensa continuam opcionais.': 'Anuncios entre partidas eliminados. Los videos con recompensa siguen siendo opcionales.',
+    'Compra pendente. Aguarde a confirmação da loja.': 'Compra pendiente de confirmación de la tienda.',
     'PONTOS': 'PUNTOS',
     'VIDAS': 'VIDAS',
     'Desligar som': 'Quitar sonido',

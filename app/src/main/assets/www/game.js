@@ -593,6 +593,12 @@
   function beginRun(kind) {
     ensureAudio();
     usedContinue = false;
+    credited = 0;
+    counted = false;
+    interDue = false;
+    adDemand(false, false);
+    canAuto = !noAds && stored('regras.runs') >= INTER_FREE_RUNS &&
+        stored('regras.interN') >= INTER_EVERY - 1;
     doubled = false;
     adContBtn.hidden = true;
     adDblBtn.hidden = true;
@@ -685,15 +691,24 @@
     if (state.run === 'campaign') state.best = Math.max(state.best, state.score);
   }
 
+  // The same run may finish twice if the player chooses to continue.
+  function creditScore() {
+    const extra = state.score - credited;
+    if (extra <= 0) return;
+    store('regras.total', stored('regras.total') + extra);
+    credited = state.score;
+  }
+
   function finishRun(won) {
     saveBest();
-    store('regras.total', stored('regras.total') + state.score);
+    creditScore();
     nextRuleEl.hidden = true;
     hideCoach();
     showHome();
     showResult(won);
     overlay.classList.remove('hidden');
     countRun();
+    adDemand(!adContBtn.hidden || !adDblBtn.hidden, interDue);
     if (won) { sfx.win(); vibe([30, 40, 30]); } else { sfx.over(); vibe(120); }
   }
 
@@ -774,6 +789,12 @@
     }
 
     if (state.mode !== 'playing') return;
+
+    if (!document.hidden && !state.tut) {
+      playedMs += dt * 1000;
+      adDemand((!usedContinue && state.hearts < 3) || (!doubled && state.score >= 20),
+          canAuto && !noAds && playedMs - Math.max(lastRewardAt, lastInterAt) >= GAP_MS - 15000);
+    }
 
     // rule clock (stopped while the first-run tutorial is on)
     if (state.tut) updateTutorial(dt);
@@ -1305,20 +1326,31 @@
   const adContBtn = document.getElementById('adContBtn');
   const noAdsBtn = document.getElementById('noAdsBtn');
   const adDblBtn = document.getElementById('adDblBtn');
+  const privacyBtn = document.getElementById('adPrivacyBtn');
   let doubled = false;
+  let credited = 0;
+  let counted = false;
+  let buying = false;
+  const GAP_MS = 90000;
+  let lastInterAt = 0;
   const INTER_EVERY = 3;
   const INTER_FREE_RUNS = 2;
   let noAds = false;
   let adPrice = '';
   let usedContinue = false;
-  let lastRewardAt = 0;
+  let lastRewardAt = -Infinity;
+  let playedMs = 0, canAuto = false, demand = "";
   let rewardWait = null;
   let interWait = null;
   let interDue = false;
   let adBusy = false;
 
   function nativeCall(cmd) {
-    try { if (NATIVE) window.Native.send(cmd); } catch (err) { /* ignore */ }
+    try {
+      if (!NATIVE) return false;
+      window.Native.send(cmd);
+      return true;
+    } catch (err) { return false; }
   }
   function store(k, v) { try { localStorage.setItem(k, String(v)); } catch (err) { /* ignore */ } }
   function stored(k) { try { return Number(localStorage.getItem(k) || 0) || 0; } catch (err) { return 0; } }
@@ -1334,68 +1366,101 @@
   function syncNoAdsBtn() {
     if (!noAdsBtn) return;
     noAdsBtn.hidden = !NATIVE || noAds || !adPrice;
-    noAdsBtn.textContent = T('SEM ANÚNCIOS · ') + adPrice;
+    noAdsBtn.textContent = T('REMOVER ANÚNCIOS ENTRE PARTIDAS · ') + adPrice;
   }
 
   window.onNative = function (msg) {
     const i = String(msg).indexOf(':');
     const key = i < 0 ? msg : msg.slice(0, i);
     const val = i < 0 ? '' : msg.slice(i + 1);
-    if (key === 'noads') { noAds = val === '1'; syncNoAdsBtn(); }
+    if (key === 'noads') {
+      noAds = val === '1';
+      if (noAds) { canAuto = interDue = false; store('regras.interN', 0); }
+      syncNoAdsBtn();
+    }
+    else if (key === 'privacy') { privacyBtn.hidden = val !== '1' || !NATIVE; }
+    else if (key === 'privacyError') flash(T('Não foi possível abrir as opções de privacidade.'));
     else if (key === 'price') { adPrice = val; syncNoAdsBtn(); }
     else if (key === 'rewarded') { const w = rewardWait; rewardWait = null; if (w) w(val); }
-    else if (key === 'inter') { const w = interWait; interWait = null; if (w) w(); }
+    else if (key === 'inter') { const w = interWait; interWait = null; if (w) w(val); }
     else if (key === 'buy') {
-      if (val === 'ok') flash(T('Obrigado! Anúncios removidos.'));
-      else if (val === 'pending') flash(T('Compra pendente. Os anúncios saem quando ela for confirmada.'));
+      buying = false;
+      noAdsBtn.disabled = false;
+      if (val === 'ok') flash(T('Anúncios entre partidas removidos. Vídeos de recompensa continuam opcionais.'));
+      else if (val === 'pending') flash(T('Compra pendente. Aguarde a confirmação da loja.'));
       else if (val === 'fail') flash(T('Compra não concluída.'));
     }
   };
 
+  function adDemand(wantReward, wantAuto) {
+    if (!NATIVE) return;
+    const next = (wantReward ? 'R' : '') + (wantAuto ? 'I' : '');
+    if (demand === next) return;
+    demand = next;
+    nativeCall('idleAds');
+    if (wantReward) nativeCall('prepR');
+    if (wantAuto) nativeCall('prepI');
+  }
+
   function showRewarded() {
-    return new Promise((res) => {
-      if (!NATIVE) { res('na'); return; }
-      rewardWait = res;
-      nativeCall('rewarded');
-      setTimeout(() => { if (rewardWait === res) { rewardWait = null; res('na'); } }, 180000);
+    return new Promise((resolve) => {
+      if (!NATIVE || rewardWait || interWait) { resolve('na'); return; }
+      // A failed or declined voluntary offer never becomes an automatic ad.
+      interDue = canAuto = false;
+      adDemand(true, false);
+      rewardWait = (status) => {
+        if (status === 'ok' || status === 'no') {
+          // Never follow a voluntary video immediately with a forced ad.
+          lastRewardAt = playedMs;
+          interDue = false;
+          store('regras.interN', 0);
+        }
+        resolve(status);
+      };
+      if (!nativeCall('rewarded')) { rewardWait = null; resolve('na'); }
     });
   }
 
   function showInterstitial() {
-    return new Promise((res) => {
-      interWait = res;
-      nativeCall('inter');
-      setTimeout(() => { if (interWait === res) { interWait = null; res(); } }, 120000);
+    return new Promise((resolve) => {
+      if (!NATIVE || rewardWait || interWait || noAds) { resolve('skip'); return; }
+      interWait = resolve;
+      if (!nativeCall('inter')) { interWait = null; resolve('skip'); }
     });
   }
 
-  // called once per finished run (game over or victory)
+  // One run, even after a continue. Retain a due impression on no fill.
   function countRun() {
+    if (counted) return;
+    counted = true;
     const runs = stored('regras.runs') + 1;
     store('regras.runs', runs);
     if (!NATIVE || noAds || runs <= INTER_FREE_RUNS) return;
-    if (Date.now() - lastRewardAt < 90000) { store('regras.interN', 0); return; }
-    const n = stored('regras.interN') + 1;
-    if (n < INTER_EVERY) { store('regras.interN', n); return; }
-    store('regras.interN', 0);
-    interDue = true;
+    if (playedMs - lastRewardAt < GAP_MS) { store('regras.interN', 0); return; }
+    const n = Math.min(INTER_EVERY, stored('regras.interN') + 1);
+    store('regras.interN', n);
+    interDue = n === INTER_EVERY && playedMs - lastInterAt >= GAP_MS;
   }
 
-  // shows the full-screen ad (if one is due) before going on
   async function afterResult(next) {
-    if (adBusy) return;
-    if (interDue && !noAds) {
+    if (adBusy || buying) return;
+    if (interDue && !buying && !noAds && playedMs - lastRewardAt >= GAP_MS) {
       interDue = false;
       adBusy = true;
-      try { await showInterstitial(); } catch (err) { /* ignore */ }
-      adBusy = false;
+      try {
+        if (await showInterstitial() === 'done') {
+          lastInterAt = playedMs;
+          store('regras.interN', 0);
+        }
+      } finally { adBusy = false; }
     }
     next();
   }
 
   function continueRun() {
     usedContinue = true;
-    lastRewardAt = Date.now();
+    adDemand(false, false);
+    lastRewardAt = playedMs;
     interDue = false;
     adContBtn.hidden = true;
     adDblBtn.hidden = true;
@@ -1422,7 +1487,8 @@
   if (adDblBtn) {
     adDblBtn.addEventListener('click', async (e) => {
       e.preventDefault();
-      if (adBusy || (state.mode !== 'over' && state.mode !== 'win') || doubled) return;
+      if (adBusy || buying || (state.mode !== 'over' && state.mode !== 'win') ||
+          doubled || state.score < 20 || adDblBtn.hidden) return;
       adBusy = true;
       adDblBtn.disabled = true;
       const r = await showRewarded();
@@ -1430,10 +1496,12 @@
       adDblBtn.disabled = false;
       if (r === 'ok') {
         doubled = true;
-        lastRewardAt = Date.now();
+        lastRewardAt = playedMs;
         interDue = false;
-        store('regras.total', stored('regras.total') + state.score);
         state.score *= 2;
+        creditScore();
+        adDemand(false, false);
+        if (!usedContinue && state.mode === 'over') adDemand(true, false);
         saveBest();
         updateHUD();
         showResult(state.mode === 'win');
@@ -1445,7 +1513,7 @@
   if (adContBtn) {
     adContBtn.addEventListener('click', async (e) => {
       e.preventDefault();
-      if (adBusy || state.mode !== 'over') return;
+      if (adBusy || buying || state.mode !== 'over' || usedContinue || adContBtn.hidden) return;
       adBusy = true;
       adContBtn.disabled = true;
       const r = await showRewarded();
@@ -1458,9 +1526,20 @@
   if (noAdsBtn) {
     noAdsBtn.addEventListener('click', (e) => {
       e.preventDefault();
-      nativeCall('buy');
+      if (buying || adBusy || noAds || !adPrice || !NATIVE) return;
+      buying = true;
+      noAdsBtn.disabled = true;
+      if (!nativeCall('buy')) {
+        buying = false;
+        noAdsBtn.disabled = false;
+        flash(T('Compra não concluída.'));
+      }
     });
   }
+  privacyBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (!privacyBtn.hidden && !adBusy && !buying) nativeCall('privacyOptions');
+  });
   nativeCall('hello');
   // Exit button (Android app only): two taps so nobody closes the game by accident.
   const exitBtn = document.getElementById('exitBtn');
@@ -1692,6 +1771,8 @@
   const TITLE_SUB = T('Cinco fases, cada uma com uma meta. A regra troca a cada 18 segundos. Adapte-se ou perca.');
 
   function showTitle() {
+    adDemand(false, false);
+    adDblBtn.hidden = true;
     oTitle.innerHTML = TITLE_HTML;
     oSub.textContent = TITLE_SUB;
     oStats.hidden = true;
@@ -1711,8 +1792,9 @@
   menuBtn.addEventListener('click', (e) => {
     e.preventDefault();
     ensureAudio();
-    if (state.mode === 'over' || state.mode === 'win') afterResult(showTitle);
-    else showTitle();
+    if (adBusy || buying) return;
+    interDue = false;
+    showTitle();
   });
 
   function showHowto() {
@@ -1786,6 +1868,8 @@
   function showPause() {
     if (state.mode !== 'playing') return;
     state.mode = 'paused';
+    adDemand(false, false);
+    adDblBtn.hidden = true;
     oTitle.innerHTML = T('PAUSA');
     oSub.textContent = T('A arena espera. Volte quando quiser.');
     oStats.hidden = true;

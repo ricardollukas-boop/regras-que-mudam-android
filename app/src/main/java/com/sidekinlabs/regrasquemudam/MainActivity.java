@@ -20,7 +20,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private Monetize mon;
 
-    /** The game calls window.Native.send("rewarded" | "inter" | "buy" | "hello"). */
+    /** Local game bridge for consent, preloading, display and purchase messages. */
     private final class Bridge {
         @JavascriptInterface public void exit() { runOnUiThread(MainActivity.this::finishAndRemoveTask); }
         @JavascriptInterface public void send(String cmd) { runOnUiThread(() -> { if (mon != null) mon.handle(cmd); }); }
@@ -29,8 +29,8 @@ public class MainActivity extends Activity {
     private void toGame(String msg) {
         runOnUiThread(() -> {
             if (web == null) return;
-            String safe = msg.replace("\\", "\\\\").replace("'", "\\'");
-            web.evaluateJavascript("window.onNative && window.onNative('" + safe + "')", null);
+            web.evaluateJavascript("window.onNative && window.onNative(" +
+                    org.json.JSONObject.quote(msg) + ")", null);
         });
     }
 
@@ -62,8 +62,8 @@ public class MainActivity extends Activity {
         setContentView(web);
 
         hideSystemBars();
-        web.loadUrl("file:///android_asset/www/index.html");
         mon = new Monetize(this, this::toGame);
+        web.loadUrl("file:///android_asset/www/index.html");
     }
 
     private void hideSystemBars() {
@@ -89,17 +89,24 @@ public class MainActivity extends Activity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) hideSystemBars();
+        if (hasFocus) {
+            hideSystemBars();
+            if (mon != null) mon.focused();
+        }
     }
 
     @Override
     public void onBackPressed() {
-        // send the app to the background so the player keeps the run
-        moveTaskToBack(true);
+        if (web == null) { moveTaskToBack(true); return; }
+        // closes the "More games" list first; otherwise sends the app to the background so the player keeps the run
+        web.evaluateJavascript("!!(window.SidekinPromo&&SidekinPromo.closeGames&&SidekinPromo.closeGames())", closed -> {
+            if (!"true".equals(closed)) moveTaskToBack(true);
+        });
     }
 
     @Override
     protected void onPause() {
+        if (mon != null) mon.pause();
         super.onPause();
         if (web != null) web.onPause();
     }
@@ -107,6 +114,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (mon != null) mon.resume();
         if (web != null) {
             web.onResume();
             hideSystemBars();
